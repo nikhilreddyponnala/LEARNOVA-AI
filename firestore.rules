@@ -1,0 +1,285 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDifficulty(val) {
+      return val is string && val in ['Beginner', 'Intermediate', 'Advanced', 'Expert'];
+    }
+
+    // 1. User Profiles (PII isolated to owner only)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'email', 'preferredLanguage',
+        'autoReadVoice', 'speechRate', 'onboardingCompleted', 'tourCompleted',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'photoURL', 'preferredLanguage',
+        'autoReadVoice', 'speechRate', 'onboardingCompleted', 'tourCompleted',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == request.auth.uid &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+      (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+      data.preferredLanguage is string && data.preferredLanguage in ['English', 'Telugu', 'Hindi', 'Spanish', 'French'] &&
+      data.autoReadVoice is bool &&
+      (data.speechRate is float || data.speechRate is int) && data.speechRate >= 0.5 && data.speechRate <= 2.0 &&
+      data.onboardingCompleted is bool &&
+      data.tourCompleted is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'preferredLanguage', 'autoReadVoice',
+          'speechRate', 'onboardingCompleted', 'tourCompleted', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 2. Study Packs (Notes, Mind Map, Quiz, Flashcards)
+    function isValidStudyPack(data) {
+      return data.keys().hasAll([
+        'id', 'userId', 'topic', 'difficulty', 'language', 'sourceType',
+        'notes', 'mindMap', 'quizQuestions', 'flashcards', 'bookmarked',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'topic', 'difficulty', 'language', 'sourceType',
+        'sourceFileName', 'notes', 'mindMap', 'quizQuestions', 'flashcards',
+        'competitiveQuestions', 'interviewQuestions', 'bookmarked',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.userId) &&
+      data.userId == request.auth.uid &&
+      data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+      isValidDifficulty(data.difficulty) &&
+      data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+      data.sourceType is string && data.sourceType in ['concept', 'pasted', 'pdf', 'docx', 'txt'] &&
+      (!('sourceFileName' in data) || (data.sourceFileName is string && data.sourceFileName.size() <= 240)) &&
+      data.notes is map && data.notes.keys().size() <= 20 &&
+      data.mindMap is map && data.mindMap.keys().size() <= 10 &&
+      data.quizQuestions is list && data.quizQuestions.size() <= 25 &&
+      data.flashcards is list && data.flashcards.size() <= 30 &&
+      (!('competitiveQuestions' in data) || (data.competitiveQuestions is list && data.competitiveQuestions.size() <= 25)) &&
+      (!('interviewQuestions' in data) || (data.interviewQuestions is list && data.interviewQuestions.size() <= 20)) &&
+      data.bookmarked is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    match /studyPacks/{packId} {
+      allow get: if isSignedIn() && isValidId(packId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(packId) &&
+        incoming().id == packId &&
+        isValidStudyPack(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(packId) &&
+        existing().userId == request.auth.uid &&
+        isValidStudyPack(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['bookmarked', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['flashcards', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['quizQuestions', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['mindMap', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['competitiveQuestions', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['interviewQuestions', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['quizQuestions', 'flashcards', 'competitiveQuestions', 'interviewQuestions', 'mindMap', 'notes', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(packId) && existing().userId == request.auth.uid;
+    }
+
+    // 3. Quiz Attempts (Analytics & Adaptive History)
+    function isValidQuizAttempt(data) {
+      return data.keys().hasAll([
+        'id', 'userId', 'studyPackId', 'topic', 'difficulty', 'mode',
+        'score', 'totalQuestions', 'accuracyPercent', 'timeSpentSeconds',
+        'weakConcepts', 'strongConcepts', 'answers', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'studyPackId', 'topic', 'difficulty', 'mode',
+        'score', 'totalQuestions', 'accuracyPercent', 'timeSpentSeconds',
+        'weakConcepts', 'strongConcepts', 'answers', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.userId) &&
+      data.userId == request.auth.uid &&
+      isValidId(data.studyPackId) &&
+      data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+      isValidDifficulty(data.difficulty) &&
+      data.mode is string && data.mode in ['standard', 'adaptive', 'revision', 'competitive'] &&
+      data.score is int && data.score >= 0 && data.score <= 50 &&
+      data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 50 &&
+      data.score <= data.totalQuestions &&
+      (data.accuracyPercent is float || data.accuracyPercent is int) && data.accuracyPercent >= 0 && data.accuracyPercent <= 100 &&
+      data.timeSpentSeconds is int && data.timeSpentSeconds >= 0 && data.timeSpentSeconds <= 86400 &&
+      data.weakConcepts is list && data.weakConcepts.size() <= 30 &&
+      (data.weakConcepts.size() == 0 || data.weakConcepts[0] is string) &&
+      data.strongConcepts is list && data.strongConcepts.size() <= 30 &&
+      (data.strongConcepts.size() == 0 || data.strongConcepts[0] is string) &&
+      data.answers is list && data.answers.size() >= 1 && data.answers.size() <= 50 &&
+      data.createdAt is timestamp;
+    }
+
+    match /quizAttempts/{attemptId} {
+      allow get: if isSignedIn() && isValidId(attemptId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(attemptId) &&
+        incoming().id == attemptId &&
+        isValidQuizAttempt(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(attemptId) && existing().userId == request.auth.uid;
+    }
+
+    // 4. Smart Revision Items (Mistakes & Bookmarks)
+    function isValidRevisionItem(data) {
+      return data.keys().hasAll([
+        'id', 'userId', 'studyPackId', 'topic', 'conceptTag', 'question',
+        'options', 'correctIndex', 'explanation', 'optionExplanations',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'studyPackId', 'topic', 'conceptTag', 'question',
+        'options', 'correctIndex', 'selectedIndex', 'explanation',
+        'optionExplanations', 'example', 'relatedConcepts',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.userId) &&
+      data.userId == request.auth.uid &&
+      isValidId(data.studyPackId) &&
+      data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+      data.conceptTag is string && data.conceptTag.size() >= 1 && data.conceptTag.size() <= 120 &&
+      data.question is string && data.question.size() >= 1 && data.question.size() <= 1000 &&
+      data.options is list && data.options.size() == 4 && data.options[0] is string &&
+      data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 3 &&
+      (!('selectedIndex' in data) || (data.selectedIndex is int && data.selectedIndex >= -1 && data.selectedIndex <= 3)) &&
+      data.explanation is string && data.explanation.size() >= 1 && data.explanation.size() <= 3000 &&
+      data.optionExplanations is list && data.optionExplanations.size() == 4 && data.optionExplanations[0] is string &&
+      (!('example' in data) || (data.example is string && data.example.size() <= 1500)) &&
+      (!('relatedConcepts' in data) || (data.relatedConcepts is list && data.relatedConcepts.size() <= 10 && (data.relatedConcepts.size() == 0 || data.relatedConcepts[0] is string))) &&
+      data.status is string && data.status in ['mistake', 'bookmarked', 'mastered'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    match /revisionItems/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        incoming().id == itemId &&
+        isValidRevisionItem(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        existing().userId == request.auth.uid &&
+        isValidRevisionItem(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'selectedIndex', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(itemId) && existing().userId == request.auth.uid;
+    }
+
+    // 5. Personalized AI Study Plans
+    function isValidStudyPlan(data) {
+      return data.keys().hasAll([
+        'id', 'userId', 'subject', 'topics', 'examDate', 'dailyMinutes',
+        'difficulty', 'tasks', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'userId', 'subject', 'topics', 'examDate', 'dailyMinutes',
+        'difficulty', 'tasks', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.userId) &&
+      data.userId == request.auth.uid &&
+      data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+      data.topics is list && data.topics.size() >= 1 && data.topics.size() <= 25 && data.topics[0] is string &&
+      data.examDate is string && data.examDate.size() >= 4 && data.examDate.size() <= 40 &&
+      data.dailyMinutes is int && data.dailyMinutes >= 10 && data.dailyMinutes <= 720 &&
+      isValidDifficulty(data.difficulty) &&
+      data.tasks is list && data.tasks.size() >= 1 && data.tasks.size() <= 60 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    match /studyPlans/{planId} {
+      allow get: if isSignedIn() && isValidId(planId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(planId) &&
+        incoming().id == planId &&
+        isValidStudyPlan(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(planId) &&
+        existing().userId == request.auth.uid &&
+        isValidStudyPlan(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['tasks', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(planId) && existing().userId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated learner profile and accessibility/voice preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "preferredLanguage": { "type": "string", "enum": ["English", "Telugu", "Hindi", "Spanish", "French"] },
+        "autoReadVoice": { "type": "boolean" },
+        "speechRate": { "type": "number" },
+        "onboardingCompleted": { "type": "boolean" },
+        "tourCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "preferredLanguage", "autoReadVoice", "speechRate", "onboardingCompleted", "tourCompleted", "createdAt", "updatedAt"]
+    },
+    "StudyPack": {
+      "title": "StudyPack",
+      "description": "AI-generated educational study package containing notes, mind map, quiz, flashcards, competitive and interview material.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced", "Expert"] },
+        "language": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "sourceType": { "type": "string", "enum": ["concept", "pasted", "pdf", "docx", "txt"] },
+        "sourceFileName": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "object" },
+        "mindMap": { "type": "object" },
+        "quizQuestions": { "type": "array" },
+        "flashcards": { "type": "array" },
+        "competitiveQuestions": { "type": "array" },
+        "interviewQuestions": { "type": "array" },
+        "bookmarked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "topic", "difficulty", "language", "sourceType", "notes", "mindMap", "quizQuestions", "flashcards", "bookmarked", "createdAt", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Recorded quiz attempt for real learning analytics and adaptive difficulty tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studyPackId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced", "Expert"] },
+        "mode": { "type": "string", "enum": ["standard", "adaptive", "revision", "competitive"] },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "accuracyPercent": { "type": "number" },
+        "timeSpentSeconds": { "type": "integer" },
+        "weakConcepts": { "type": "array" },
+        "strongConcepts": { "type": "array" },
+        "answers": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "studyPackId", "topic", "difficulty", "mode", "score", "totalQuestions", "accuracyPercent", "timeSpentSeconds", "weakConcepts", "strongConcepts", "answers", "createdAt"]
+    },
+    "RevisionItem": {
+      "title": "RevisionItem",
+      "description": "Bookmarked or incorrectly answered question saved for Smart Revision Mode.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studyPackId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "conceptTag": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "question": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "integer" },
+        "selectedIndex": { "type": "integer" },
+        "explanation": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "optionExplanations": { "type": "array" },
+        "example": { "type": "string", "maxLength": 1500 },
+        "relatedConcepts": { "type": "array" },
+        "status": { "type": "string", "enum": ["mistake", "bookmarked", "mastered"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "studyPackId", "topic", "conceptTag", "question", "options", "correctIndex", "explanation", "optionExplanations", "status", "createdAt", "updatedAt"]
+    },
+    "StudyPlan": {
+      "title": "StudyPlan",
+      "description": "Personalized AI study and revision schedule with task completion tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "topics": { "type": "array" },
+        "examDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "dailyMinutes": { "type": "integer" },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced", "Expert"] },
+        "tasks": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "subject", "topics", "examDate", "dailyMinutes", "difficulty", "tasks", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated learner profile and preferences."
+    },
+    "/studyPacks/{packId}": {
+      "schema": { "$ref": "#/entities/StudyPack" },
+      "description": "Owner-scoped saved study packs (notes, mind map, quiz, flashcards)."
+    },
+    "/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Owner-scoped quiz attempt logs for learning analytics."
+    },
+    "/revisionItems/{itemId}": {
+      "schema": { "$ref": "#/entities/RevisionItem" },
+      "description": "Owner-scoped mistakes and bookmarked questions for Smart Revision Mode."
+    },
+    "/studyPlans/{planId}": {
+      "schema": { "$ref": "#/entities/StudyPlan" },
+      "description": "Owner-scoped personalized AI study schedules."
+    }
+  }
+}
